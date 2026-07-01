@@ -1,0 +1,16 @@
+# styles.kv - файл стилей
+<RootWidget>:
+    md_bg_color: self.theme_cls.backgroundColor
+
+<CustomTextField@MDTextField>:
+    mode: "outlined"
+    line_color_normal: app.theme_cls.primary_color
+    line_color_focus: app.theme_cls.primary_color
+    radius: [12, 12, 12, 12]
+    padding: [16, 12, 16, 12]
+
+<CustomButton@MDButton>:
+    style: "filled"
+    size_hint_y: None
+    height: 50
+    radius: [25, 25, 25, 25]

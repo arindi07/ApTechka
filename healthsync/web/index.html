@@ -1,0 +1,1419 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>ApTechka - Умная аптечка</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="ApTechka">
+    <meta name="theme-color" content="#2196F3">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="manifest" href="/manifest.json">
+<script>
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js')
+            .then(() => console.log('Service Worker зарегистрирован'))
+            .catch(() => console.log('Ошибка регистрации Service Worker'));
+    }
+</script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+            transition: background 0.3s;
+        }
+        .app-container {
+            max-width: 500px;
+            width: 100%;
+            margin: 0 auto;
+            background: white;
+            border-radius: 32px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+            overflow: hidden;
+            min-height: 700px;
+            display: flex;
+            flex-direction: column;
+            transition: background 0.3s;
+        }
+        .header {
+            background: linear-gradient(135deg, #2196F3 0%, #1976D2 100%);
+            padding: 20px 20px;
+            text-align: center;
+            position: relative;
+        }
+        .header h1 { color: white; font-size: 24px; font-weight: 700; letter-spacing: 1px; }
+        .header p { color: rgba(255,255,255,0.85); font-size: 11px; margin-top: 4px; }
+        .theme-toggle {
+            position: absolute;
+            top: 18px;
+            left: 16px;
+            background: rgba(255,255,255,0.2);
+            border: none;
+            color: white;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        .logout-btn {
+            position: absolute;
+            top: 18px;
+            right: 16px;
+            background: rgba(255,255,255,0.2);
+            border: none;
+            color: white;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        .main-tabs {
+            display: flex;
+            background: #f8f9fa;
+            border-bottom: 1px solid #e5e7eb;
+        }
+        .main-tab {
+            flex: 1;
+            text-align: center;
+            padding: 12px 8px;
+            font-size: 13px;
+            font-weight: 500;
+            color: #6c757d;
+            cursor: pointer;
+            transition: all 0.3s;
+            border-bottom: 3px solid transparent;
+        }
+        .main-tab.active {
+            color: #2196F3;
+            border-bottom-color: #2196F3;
+            background: white;
+        }
+        .back-bar {
+            background: #f8f9fa;
+            padding: 8px 16px;
+            border-bottom: 1px solid #e5e7eb;
+            display: none;
+        }
+        .back-bar button {
+            background: none;
+            border: none;
+            font-size: 14px;
+            color: #2196F3;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .content {
+            flex: 1;
+            padding: 16px;
+            overflow-y: auto;
+            max-height: 560px;
+        }
+        .cabinet-card, .medicine-card, .reminder-card, .stat-card, .catalog-card {
+            background: white;
+            border-radius: 16px;
+            padding: 14px;
+            margin-bottom: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+            border: 1px solid #e5e7eb;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .cabinet-card:hover, .catalog-card:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0,0,0,0.1); }
+        .cabinet-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+        .cabinet-name { font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+        .cabinet-icon { font-size: 24px; }
+        .cabinet-desc { color: #666; font-size: 12px; margin-top: 4px; }
+        .cabinet-stats { font-size: 12px; color: #999; margin-top: 8px; }
+        .medicine-name { font-size: 16px; font-weight: 600; color: #333; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+        .medicine-details { display: flex; gap: 12px; font-size: 12px; color: #666; flex-wrap: wrap; margin-top: 8px; }
+        .low-stock { background: #fff3e0; border-left: 4px solid #f59e0b; }
+        .expiry-warning { color: #f59e0b; }
+        .expiry-expired { color: #ef4444; }
+        .badge { display: inline-block; padding: 4px 8px; border-radius: 20px; font-size: 10px; font-weight: 600; }
+        .badge-warning { background: #fed7aa; color: #92400e; }
+        .badge-danger { background: #fee2e2; color: #991b1b; }
+        .badge-success { background: #d1fae5; color: #065f46; }
+        .badge-info { background: #dbeafe; color: #1e40af; }
+        .form-group { margin-bottom: 14px; }
+        .form-group label { display: block; margin-bottom: 6px; font-weight: 500; color: #333; font-size: 13px; }
+        .form-group input, .form-group select, .form-group textarea {
+            width: 100%; padding: 12px; border: 2px solid #e5e7eb; border-radius: 12px; font-size: 14px; outline: none;
+        }
+        .form-group input:focus { border-color: #2196F3; }
+        .btn {
+            width: 100%; padding: 12px; border: none; border-radius: 12px; font-size: 14px; font-weight: 600;
+            cursor: pointer; margin-bottom: 10px; transition: all 0.3s;
+        }
+        .btn-primary { background: linear-gradient(135deg, #2196F3 0%, #1976D2 100%); color: white; }
+        .btn-outline { background: white; border: 2px solid #2196F3; color: #2196F3; }
+        .btn-danger { background: #ef4444; color: white; }
+        .btn-sm { padding: 6px 12px; font-size: 12px; width: auto; display: inline-block; margin: 0 4px; }
+        .action-buttons { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+        .fab {
+            position: fixed; bottom: 20px; right: 20px; width: 50px; height: 50px; border-radius: 25px;
+            background: linear-gradient(135deg, #2196F3 0%, #1976D2 100%); color: white;
+            display: flex; align-items: center; justify-content: center; font-size: 24px;
+            cursor: pointer; box-shadow: 0 4px 12px rgba(33, 150, 243, 0.4); border: none; z-index: 100;
+        }
+        .loading { text-align: center; padding: 40px; color: #666; }
+        .toast {
+            position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%);
+            background: #333; color: white; padding: 10px 20px; border-radius: 50px;
+            font-size: 13px; z-index: 2000; display: none;
+        }
+        .search-input {
+            width: 100%; padding: 12px; border: 2px solid #e5e7eb; border-radius: 12px;
+            font-size: 14px; outline: none; margin-bottom: 12px;
+        }
+        .filter-row { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+        .filter-select {
+            flex: 1; padding: 10px; border: 2px solid #e5e7eb; border-radius: 12px;
+            background: white; font-size: 13px;
+        }
+        .category-chip {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 500;
+            margin-right: 6px;
+            margin-bottom: 6px;
+            cursor: pointer;
+            background: #f0f0f0;
+            color: #666;
+        }
+        .category-chip.active {
+            background: #2196F3;
+            color: white;
+        }
+        .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+        .stat-card { text-align: center; padding: 12px; margin: 0; }
+        .stat-number { font-size: 24px; font-weight: bold; color: #2196F3; }
+        .stat-label { font-size: 11px; color: #666; margin-top: 4px; }
+        canvas { max-height: 200px; margin: 10px 0; }
+        .date-range {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 16px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .date-range input {
+            flex: 1;
+            padding: 10px;
+            border: 2px solid #e5e7eb;
+            border-radius: 12px;
+            font-size: 13px;
+        }
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+            backdrop-filter: blur(4px);
+        }
+        .modal-content {
+            background: white;
+            border-radius: 24px;
+            padding: 24px;
+            width: 85%;
+            max-width: 320px;
+        }
+        .dark-mode .modal-content {
+            background: #2d2d3a;
+            color: #e0e0e0;
+        }
+        .dark-mode .modal-content input {
+            background: #1e1e2e;
+            border-color: #3d3d4a;
+            color: #e0e0e0;
+        }
+        .expired-card {
+            background: #fee2e2 !important;
+            border-left: 4px solid #ef4444 !important;
+        }
+        .dark-mode .expired-card {
+            background: #7f1a1a !important;
+            border-left: 4px solid #ef4444 !important;
+        }
+        .history-item {
+            background: #f8f9fa;
+            border-radius: 12px;
+            padding: 12px;
+            margin-bottom: 8px;
+            border-left: 3px solid #2196F3;
+        }
+        .dark-mode .medicine-card, .dark-mode .cabinet-card, .dark-mode .stat-card, .dark-mode .catalog-card { background: #2d2d3a; border-color: #3d3d4a; color: #e0e0e0; }
+        .dark-mode .medicine-name { color: #e0e0e0; }
+        .dark-mode .medicine-details { color: #aaa; }
+        .dark-mode .form-group label { color: #e0e0e0; }
+        .dark-mode .form-group input, .dark-mode .form-group select, .dark-mode .form-group textarea { background: #2d2d3a; border-color: #3d3d4a; color: #e0e0e0; }
+        .dark-mode .btn-outline { background: #2d2d3a; }
+        .dark-mode .back-bar { background: #2d2d3a; border-color: #3d3d4a; }
+        .dark-mode .main-tabs { background: #2d2d3a; border-color: #3d3d4a; }
+        .dark-mode .main-tab.active { background: #1e1e2e; }
+        .dark-mode .category-chip { background: #3d3d4a; color: #aaa; }
+        .dark-mode .category-chip.active { background: #2196F3; color: white; }
+        .dark-mode .history-item { background: #2d2d3a; }
+    </style>
+</head>
+<body>
+    <div class="app-container" id="app">
+        <div class="header">
+            <button class="theme-toggle" id="themeToggle" style="display: none;">🌙</button>
+            <h1>ApTechka</h1>
+            <p>Умная аптечка</p>
+            <button class="logout-btn" id="logoutBtn" style="display: none;" onclick="logout()">Выйти</button>
+        </div>
+        <div class="main-tabs" id="mainTabs" style="display: none;">
+            <div class="main-tab active" data-tab="cabinets">📦 Аптечки</div>
+            <div class="main-tab" data-tab="catalog">📚 Справочник</div>
+            <div class="main-tab" data-tab="reminders">⏰ Напоминания</div>
+            <div class="main-tab" data-tab="stats">📊 Статистика</div>
+        </div>
+        <div class="back-bar" id="backBar">
+            <button onclick="goBack()">← Назад</button>
+        </div>
+        <div class="content" id="content"><div class="loading">Загрузка...</div></div>
+    </div>
+    <button class="fab" id="fab" style="display: none;">+</button>
+    <div class="toast" id="toast"></div>
+
+    <script>
+      const API_URL = 'http://192.168.0.102:8000';
+        let token = null;
+        let currentCabinet = null;
+        let currentView = 'cabinets';
+        let currentMainTab = 'cabinets';
+        let statsChart = null;
+        let allMedicines = [];
+        let catalogMedicines = [];
+        let categories = [];
+        let darkMode = localStorage.getItem('darkMode') === 'true';
+        let takenToday = JSON.parse(localStorage.getItem('takenToday') || '{}');
+
+        function saveTakenToday() { localStorage.setItem('takenToday', JSON.stringify(takenToday)); }
+        function isTakenToday(reminderId) { return takenToday[reminderId] === new Date().toDateString(); }
+        function markTakenToday(reminderId) { takenToday[reminderId] = new Date().toDateString(); saveTakenToday(); }
+        function unmarkTakenToday(reminderId) { delete takenToday[reminderId]; saveTakenToday(); }
+
+        function saveToken(t) { token = t; if (t) localStorage.setItem('aptechka_token', t); else localStorage.removeItem('aptechka_token'); }
+        function loadToken() { const saved = localStorage.getItem('aptechka_token'); if (saved) { token = saved; return true; } return false; }
+
+        function showToast(message, isError = false) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.style.background = isError ? '#ef4444' : '#333';
+            toast.style.display = 'block';
+            setTimeout(() => { toast.style.display = 'none'; }, 3000);
+        }
+
+        function showLoading() { document.getElementById('content').innerHTML = '<div class="loading">Загрузка...</div>'; }
+
+        function applyTheme() {
+            const container = document.getElementById('app');
+            const themeToggle = document.getElementById('themeToggle');
+            if (darkMode) {
+                document.body.style.background = 'linear-gradient(135deg, #1a1a2e 0%, #16213e 100%)';
+                container.style.background = '#1e1e2e';
+                themeToggle.textContent = '☀️';
+                container.classList.add('dark-mode');
+            } else {
+                document.body.style.background = 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)';
+                container.style.background = 'white';
+                themeToggle.textContent = '🌙';
+                container.classList.remove('dark-mode');
+            }
+        }
+
+        function toggleTheme() {
+            darkMode = !darkMode;
+            localStorage.setItem('darkMode', darkMode);
+            applyTheme();
+        }
+
+        function logout() {
+            saveToken(null); token = null; currentCabinet = null; currentView = 'cabinets';
+            document.getElementById('logoutBtn').style.display = 'none';
+            document.getElementById('themeToggle').style.display = 'none';
+            document.getElementById('mainTabs').style.display = 'none';
+            document.getElementById('backBar').style.display = 'none';
+            document.getElementById('fab').style.display = 'none';
+            showLogin();
+        }
+
+        function goBack() {
+            if (currentView === 'medicines' || currentView === 'cabinets_detail') {
+                currentCabinet = null;
+                currentView = 'cabinets';
+                document.getElementById('backBar').style.display = 'none';
+                showCabinets();
+            } else if (currentView === 'catalog_detail') {
+                currentView = 'catalog';
+                showCatalog();
+            }
+        }
+
+        function switchMainTab(tab) {
+            currentMainTab = tab;
+            document.querySelectorAll('.main-tab').forEach(t => t.classList.remove('active'));
+            document.querySelector(`.main-tab[data-tab="${tab}"]`).classList.add('active');
+
+            if (tab === 'cabinets') {
+                currentView = 'cabinets';
+                document.getElementById('backBar').style.display = 'none';
+                showCabinets();
+            } else if (tab === 'catalog') {
+                currentView = 'catalog';
+                document.getElementById('backBar').style.display = 'none';
+                showCatalog();
+            } else if (tab === 'reminders') {
+                currentView = 'reminders';
+                showRemindersMain();
+            } else if (tab === 'stats') {
+                currentView = 'stats';
+                showStatsMain();
+            }
+        }
+
+        // ==================== АВТОРИЗАЦИЯ ====================
+        function showLogin() {
+            document.getElementById('content').innerHTML = `
+        <form id="loginForm">
+            <div class="form-group"><label>Номер телефона</label><input type="tel" id="phone" placeholder="+375336227468" required></div>
+            <div class="form-group"><label>Пароль</label><input type="password" id="password" placeholder="••••••" required></div>
+            <button type="submit" class="btn btn-primary">Войти</button>
+            <button type="button" class="btn btn-outline" onclick="showRegister()">Создать аккаунт</button>
+            <button type="button" class="btn btn-link" onclick="showForgotPassword()" style="background:none; border:none; color:#2196F3; text-decoration:underline; cursor:pointer; margin-top:10px;">🔑 Забыли пароль?</button>
+        </form>
+            `;
+            document.getElementById('loginForm').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const phone = document.getElementById('phone').value;
+                const password = document.getElementById('password').value;
+                try {
+                    const response = await fetch(`${API_URL}/api/v1/auth/login`, {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ phone, password })
+                    });
+                    const data = await response.json();
+                    if (response.ok) {
+                        saveToken(data.access_token);
+                        showToast('Вход выполнен!');
+                        document.getElementById('logoutBtn').style.display = 'block';
+                        document.getElementById('themeToggle').style.display = 'block';
+                        document.getElementById('mainTabs').style.display = 'flex';
+                        document.getElementById('fab').style.display = 'flex';
+                        applyTheme();
+                        showCabinets();
+                    } else { showToast(data.detail || 'Ошибка входа', true); }
+                } catch (error) { showToast('Ошибка подключения', true); }
+            });
+        }
+
+        function showRegister() {
+            document.getElementById('content').innerHTML = `
+                <form id="registerForm">
+                    <div class="form-group"><label>Номер телефона *</label><input type="tel" id="phone" placeholder="+375336227468" required></div>
+                    <div class="form-group"><label>Ваше имя *</label><input type="text" id="name" placeholder="Иван Петров" required></div>
+                    <div class="form-group"><label>Email (необязательно)</label><input type="email" id="email" placeholder="ivan@example.com"></div>
+                    <div class="form-group"><label>Пароль *</label><input type="password" id="password" placeholder="минимум 6 символов" required></div>
+                    <div class="form-group" style="display: flex; align-items: center; gap: 10px; margin-top: 10px;">
+                        <input type="checkbox" id="agreeCheckbox" style="width: 20px; height: 20px; cursor: pointer;">
+                        <label style="margin: 0; cursor: pointer; font-size: 13px;">Я принимаю условия использования и политику конфиденциальности</label>
+                    </div>
+                    <button type="submit" class="btn btn-primary" id="registerSubmitBtn">Зарегистрироваться</button>
+                    <button type="button" class="btn btn-outline" onclick="showLogin()">Назад</button>
+                </form>
+            `;
+            document.getElementById('registerForm').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const agreeCheckbox = document.getElementById('agreeCheckbox');
+                if (!agreeCheckbox.checked) {
+                    showToast('Подтвердите согласие с политикой конфиденциальности', true);
+                    return;
+                }
+                const phone = document.getElementById('phone').value;
+                const name = document.getElementById('name').value;
+                const email = document.getElementById('email').value;
+                const password = document.getElementById('password').value;
+                if (!phone || !name || !password) {
+                    showToast('Заполните обязательные поля', true);
+                    return;
+                }
+                const submitBtn = document.getElementById('registerSubmitBtn');
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Регистрация...';
+                try {
+                    const response = await fetch(`${API_URL}/api/v1/auth/register`, {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ phone, full_name: name, email: email || null, password })
+                    });
+                    if (response.ok) { showToast('Регистрация успешна!'); showLogin(); }
+                    else { const data = await response.json(); showToast(data.detail || 'Ошибка', true); }
+                } catch (error) { showToast('Ошибка подключения', true); }
+                finally { submitBtn.disabled = false; submitBtn.textContent = 'Зарегистрироваться'; }
+            });
+        }
+
+        // ==================== АПТЕЧКИ ====================
+        async function showCabinets() {
+            showLoading();
+            currentView = 'cabinets';
+            document.getElementById('backBar').style.display = 'none';
+            document.getElementById('fab').style.display = 'flex';
+            document.getElementById('fab').innerHTML = '+';
+            document.getElementById('fab').onclick = showAddCabinet;
+
+            try {
+                const response = await fetch(`${API_URL}/api/v1/cabinets/`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                let cabinets = await response.json();
+
+                if (cabinets.length === 0) {
+                    document.getElementById('content').innerHTML = `<div style="text-align:center;padding:40px;"><div style="font-size:48px;">📦</div><div>У вас нет аптечек</div><div style="color:#999;">Нажмите + чтобы создать</div></div>`;
+                } else {
+                    let html = `<input type="text" id="cabinetSearch" class="search-input" placeholder="🔍 Поиск аптечки..."><div id="cabinetsList"></div>`;
+                    document.getElementById('content').innerHTML = html;
+                    document.getElementById('cabinetSearch').addEventListener('input', () => filterCabinets(cabinets));
+                    filterCabinets(cabinets);
+                }
+            } catch (error) { showToast('Ошибка загрузки', true); }
+        }
+
+        function filterCabinets(cabinets) {
+            const searchTerm = document.getElementById('cabinetSearch')?.value.toLowerCase() || '';
+            const filtered = cabinets.filter(c => c.name.toLowerCase().includes(searchTerm));
+            let html = '';
+            for (const cab of filtered) {
+                html += `<div class="cabinet-card" onclick="selectCabinet(${cab.id}, '${cab.name}', '${cab.icon}')">
+                            <div class="cabinet-header">
+                                <div class="cabinet-name"><span class="cabinet-icon">${cab.icon}</span><span>${cab.name}</span></div>
+                                <div><button class="btn btn-outline btn-sm" onclick="event.stopPropagation(); editCabinet(${cab.id})">✏️</button><button class="btn btn-danger btn-sm" onclick="event.stopPropagation(); deleteCabinet(${cab.id})">🗑️</button></div>
+                            </div>
+                            ${cab.description ? `<div class="cabinet-desc">${cab.description}</div>` : ''}
+                        </div>`;
+            }
+            document.getElementById('cabinetsList').innerHTML = html;
+        }
+
+        function selectCabinet(id, name, icon) { currentCabinet = { id, name, icon }; showMedicinesForCabinet(); }
+
+        function showAddCabinet() {
+            document.getElementById('fab').style.display = 'none';
+            document.getElementById('content').innerHTML = `<form id="addCabinetForm">
+                <div class="form-group"><label>Название аптечки *</label><input type="text" id="name" placeholder="Домашняя аптечка" required></div>
+                <div class="form-group"><label>Иконка (эмодзи)</label><input type="text" id="icon" value="🏠" placeholder="🏠"></div>
+                <div class="form-group"><label>Цвет</label><input type="color" id="color" value="#2196F3"></div>
+                <div class="form-group"><label>Описание</label><textarea id="description" rows="2" placeholder="Где находится аптечка..."></textarea></div>
+                <button type="submit" class="btn btn-primary">Создать</button>
+                <button type="button" class="btn btn-outline" onclick="showCabinets()">Отмена</button>
+            </form>`;
+            document.getElementById('addCabinetForm').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const data = { name: document.getElementById('name').value, icon: document.getElementById('icon').value || '🏠', color: document.getElementById('color').value, description: document.getElementById('description').value || null };
+                const response = await fetch(`${API_URL}/api/v1/cabinets/`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(data) });
+                if (response.ok) { showToast('Аптечка создана!'); showCabinets(); } else { showToast('Ошибка', true); }
+            });
+        }
+
+        async function editCabinet(id) {
+            const response = await fetch(`${API_URL}/api/v1/cabinets/${id}`, { headers: { 'Authorization': `Bearer ${token}` } });
+            const cab = await response.json();
+            document.getElementById('fab').style.display = 'none';
+            document.getElementById('content').innerHTML = `<form id="editCabinetForm">
+                <div class="form-group"><label>Название</label><input type="text" id="name" value="${cab.name}" required></div>
+                <div class="form-group"><label>Иконка</label><input type="text" id="icon" value="${cab.icon}"></div>
+                <div class="form-group"><label>Цвет</label><input type="color" id="color" value="${cab.color}"></div>
+                <div class="form-group"><label>Описание</label><textarea id="description" rows="2">${cab.description || ''}</textarea></div>
+                <button type="submit" class="btn btn-primary">Сохранить</button>
+                <button type="button" class="btn btn-outline" onclick="showCabinets()">Отмена</button>
+            </form>`;
+            document.getElementById('editCabinetForm').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const data = { name: document.getElementById('name').value, icon: document.getElementById('icon').value, color: document.getElementById('color').value, description: document.getElementById('description').value || null };
+                const res = await fetch(`${API_URL}/api/v1/cabinets/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(data) });
+                if (res.ok) { showToast('Сохранено'); showCabinets(); } else { showToast('Ошибка', true); }
+            });
+        }
+
+        async function deleteCabinet(id) {
+            if (confirm('Удалить аптечку? Лекарства будут удалены вместе с ней')) {
+                const response = await fetch(`${API_URL}/api/v1/cabinets/${id}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
+                if (response.ok) { showToast('Аптечка удалена'); showCabinets(); } else { showToast('Ошибка', true); }
+            }
+        }
+
+        // ==================== ЛЕКАРСТВА В АПТЕЧКЕ ====================
+        async function showMedicinesForCabinet() {
+            showLoading();
+            currentView = 'cabinets_detail';
+            document.getElementById('backBar').style.display = 'block';
+            document.getElementById('fab').style.display = 'flex';
+            document.getElementById('fab').innerHTML = '+';
+            document.getElementById('fab').onclick = () => showAddMedicine();
+
+            try {
+                const response = await fetch(`${API_URL}/api/v1/medicines/`, { headers: { 'Authorization': `Bearer ${token}` } });
+                let medicines = await response.json();
+                medicines = medicines.filter(m => m.cabinet_id === currentCabinet.id);
+                allMedicines = medicines;
+
+                const categoriesList = [...new Set(medicines.map(m => m.category).filter(c => c && c !== ''))];
+
+                let html = `
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                        <div style="display: flex; align-items: center; gap: 8px;"><span style="font-size: 28px;">${currentCabinet.icon}</span><h2 style="font-size: 20px;">${currentCabinet.name}</h2></div>
+                        <button class="btn btn-outline btn-sm" onclick="showCatalog(true)" style="margin:0;">📚 Из справочника</button>
+                    </div>
+                    <input type="text" id="medicineSearch" class="search-input" placeholder="🔍 Поиск лекарств...">
+                    <div id="categoryFiltersMeds" style="margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px;">
+                        ${categoriesList.map(cat => `<span class="category-chip" data-cat="${cat}" onclick="filterMedsByCategory('${cat}')">${cat}</span>`).join('')}
+                    </div>
+                    <div id="medicinesList"></div>
+                `;
+                document.getElementById('content').innerHTML = html;
+
+                window.currentMedsCategory = null;
+                document.getElementById('medicineSearch').addEventListener('input', () => filterMedicines());
+                displayMedicines(medicines);
+            } catch (error) { showToast('Ошибка загрузки', true); }
+        }
+
+        function filterMedsByCategory(category) {
+            if (window.currentMedsCategory === category) {
+                window.currentMedsCategory = null;
+                document.querySelectorAll('#categoryFiltersMeds .category-chip').forEach(chip => chip.classList.remove('active'));
+            } else {
+                window.currentMedsCategory = category;
+                document.querySelectorAll('#categoryFiltersMeds .category-chip').forEach(chip => {
+                    if (chip.dataset.cat === category) chip.classList.add('active');
+                    else chip.classList.remove('active');
+                });
+            }
+            filterMedicines();
+        }
+
+        function filterMedicines() {
+            let medicines = [...allMedicines];
+            const searchTerm = document.getElementById('medicineSearch')?.value.toLowerCase() || '';
+            const category = window.currentMedsCategory;
+            if (searchTerm) medicines = medicines.filter(m => m.name.toLowerCase().includes(searchTerm));
+            if (category) medicines = medicines.filter(m => m.category === category);
+            displayMedicines(medicines);
+        }
+
+        function displayMedicines(medicines) {
+            const container = document.getElementById('medicinesList');
+            if (!container) return;
+            if (medicines.length === 0) { container.innerHTML = `<div style="text-align:center;padding:40px;"><div style="font-size:48px;">💊</div><div>Нет лекарств</div></div>`; return; }
+            let html = '';
+            for (const med of medicines) {
+                let expiryClass = '', expiryText = '';
+                if (med.expiry_date) {
+                    const today = new Date(), expiry = new Date(med.expiry_date);
+                    const daysLeft = Math.ceil((expiry - today) / (1000*60*60*24));
+                    if (daysLeft < 0) { expiryClass = 'expiry-expired'; expiryText = 'Просрочено!'; }
+                    else if (daysLeft < 30) { expiryClass = 'expiry-warning'; expiryText = `Истекает через ${daysLeft} дн.`; }
+                    else { expiryText = `Годен до: ${med.expiry_date}`; }
+                }
+                let lowStockClass = '', stockBadge = '';
+                if (med.quantity <= 3 && med.quantity > 0) { lowStockClass = 'low-stock'; stockBadge = '<span class="badge badge-warning">⚠️ Заканчивается</span>'; }
+                else if (med.quantity === 0) { lowStockClass = 'expiry-expired'; stockBadge = '<span class="badge badge-danger">❌ Закончилось</span>'; }
+                const isExpired = med.expiry_date && new Date(med.expiry_date) < new Date();
+                html += `
+                    <div class="medicine-card ${lowStockClass} ${isExpired ? 'expired-card' : ''}" style="${isExpired ? 'background: #fee2e2; border-left: 4px solid #ef4444;' : ''}">
+                        <div class="medicine-name">
+                            ${med.name}
+                            <div><button class="btn btn-outline btn-sm" onclick="editMedicine(${med.id})">✏️</button><button class="btn btn-danger btn-sm" onclick="deleteMedicine(${med.id})">🗑️</button></div>
+                        </div>
+                        <div class="medicine-details">
+                            <span>📦 ${med.quantity} ${med.unit}</span>
+                            ${med.category ? `<span class="badge badge-info" style="background:#dbeafe; color:#1e40af;">📂 ${med.category}</span>` : ''}
+                            ${expiryText ? `<span class="${expiryClass}">📅 ${expiryText}</span>` : ''}
+                        </div>
+                        ${med.active_substance ? `<div class="medicine-details"><span>🧪 Действующее вещество: ${med.active_substance}</span></div>` : ''}
+                        ${med.description ? `<div class="medicine-details"><span>📝 ${med.description}</span></div>` : ''}
+                        ${stockBadge}
+                        <div class="action-buttons">
+                            <button class="btn btn-outline btn-sm" onclick="showReminderForMedicine(${med.id}, '${med.name}')">⏰ Напомнить</button>
+                            <button class="btn btn-outline btn-sm" onclick="takeMedicine(${med.id}, '${med.name}')">✅ Принял(а)</button>
+                        </div>
+                    </div>
+                `;
+            }
+            container.innerHTML = html;
+        }
+
+        function showAddMedicine() {
+            document.getElementById('fab').style.display = 'none';
+            document.getElementById('content').innerHTML = `
+                <form id="addForm">
+                    <div class="form-group"><label>Название *</label><input type="text" id="name" required></div>
+                    <div class="form-group"><label>Применение / Категория</label>
+                        <select id="category">
+                            <option value="">Выберите категорию</option>
+                            <option>Обезболивающее</option><option>Жаропонижающее</option><option>Для желудка</option>
+                            <option>Антибиотики</option><option>Противовирусные</option><option>Витамины</option>
+                            <option>Антигистаминные</option><option>Сердечно-сосудистые</option><option>Гормональные</option>
+                            <option>Для кожи</option><option value="other">➕ Своя категория...</option>
+                        </select>
+                        <input type="text" id="categoryCustom" style="display:none; margin-top:8px;" placeholder="Введите свою категорию">
+                    </div>
+                    <div class="form-group"><label>Действующее вещество</label><input type="text" id="active_substance" placeholder="Например: Ибупрофен, Парацетамол..."></div>
+                    <div class="form-group"><label>Описание</label><textarea id="description" rows="2" placeholder="Краткое описание..."></textarea></div>
+                    <div class="form-group"><label>Производитель</label><input type="text" id="manufacturer"></div>
+                    <div class="form-group"><label>Количество</label><input type="number" id="quantity" value="0" step="0.5"></div>
+                    <div class="form-group"><label>Единица</label><select id="unitSelect"><option value="шт">шт</option><option value="таб">таб</option><option value="мл">мл</option><option value="г">г</option><option value="капс">капс</option></select></div>
+                    <div class="form-group"><label>Срок годности</label><input type="date" id="expiry"></div>
+                    <button type="submit" class="btn btn-primary">Сохранить</button>
+                    <button type="button" class="btn btn-outline" onclick="showMedicinesForCabinet()">Отмена</button>
+                </form>
+            `;
+            document.getElementById('category').addEventListener('change', function() {
+                const customInput = document.getElementById('categoryCustom');
+                customInput.style.display = this.value === 'other' ? 'block' : 'none';
+                if (this.value !== 'other') customInput.value = '';
+            });
+            document.getElementById('addForm').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const name = document.getElementById('name').value;
+                if (!name) { showToast('Введите название', true); return; }
+                let category = document.getElementById('category').value;
+                if (category === 'other') {
+                    category = document.getElementById('categoryCustom').value;
+                    if (!category) { showToast('Введите категорию', true); return; }
+                }
+                const data = {
+                    name, category: category || null,
+                    active_substance: document.getElementById('active_substance').value || null,
+                    description: document.getElementById('description').value || null,
+                    manufacturer: document.getElementById('manufacturer').value || null,
+                    quantity: parseFloat(document.getElementById('quantity').value) || 0,
+                    unit: document.getElementById('unitSelect').value,
+                    cabinet_id: currentCabinet.id
+                };
+                if (document.getElementById('expiry').value) data.expiry_date = document.getElementById('expiry').value;
+                const response = await fetch(`${API_URL}/api/v1/medicines/`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(data) });
+                if (response.ok) { showToast('Добавлено!'); showMedicinesForCabinet(); } else { showToast('Ошибка', true); }
+            });
+        }
+
+        async function editMedicine(id) {
+            const response = await fetch(`${API_URL}/api/v1/medicines/${id}`, { headers: { 'Authorization': `Bearer ${token}` } });
+            const med = await response.json();
+            document.getElementById('fab').style.display = 'none';
+            document.getElementById('content').innerHTML = `<form id="editForm">
+                <div class="form-group"><label>Название</label><input type="text" id="name" value="${med.name}" required></div>
+                <div class="form-group"><label>Категория</label><input type="text" id="category" value="${med.category || ''}" placeholder="Категория"></div>
+                <div class="form-group"><label>Количество</label><input type="number" id="quantity" value="${med.quantity}" step="0.5"></div>
+                <div class="form-group"><label>Единица</label><input type="text" id="unit" value="${med.unit}"></div>
+                <div class="form-group"><label>Срок годности</label><input type="date" id="expiry" value="${med.expiry_date || ''}"></div>
+                <button type="submit" class="btn btn-primary">Сохранить</button>
+                <button type="button" class="btn btn-outline" onclick="showMedicinesForCabinet()">Отмена</button>
+            </form>`;
+            document.getElementById('editForm').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const data = {
+                    name: document.getElementById('name').value,
+                    category: document.getElementById('category').value || null,
+                    quantity: parseFloat(document.getElementById('quantity').value) || 0,
+                    unit: document.getElementById('unit').value,
+                    expiry_date: document.getElementById('expiry').value || null
+                };
+                const res = await fetch(`${API_URL}/api/v1/medicines/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(data) });
+                if (res.ok) { showToast('Сохранено'); showMedicinesForCabinet(); } else { showToast('Ошибка', true); }
+            });
+        }
+
+        async function deleteMedicine(id) {
+            if (confirm('Удалить лекарство?')) {
+                const response = await fetch(`${API_URL}/api/v1/medicines/${id}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
+                if (response.ok) { showToast('Удалено'); showMedicinesForCabinet(); } else { showToast('Ошибка', true); }
+            }
+        }
+
+        async function takeMedicine(id, name) {
+            const response = await fetch(`${API_URL}/api/v1/medicines/${id}/take`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
+            const result = await response.json();
+            if (response.ok) { showToast(result.message); if (result.warning) showToast(result.warning, true); showMedicinesForCabinet(); } else { showToast('Ошибка', true); }
+        }
+
+        // ==================== СПРАВОЧНИК ====================
+        async function showCatalog(selectMode = false) {
+            showLoading();
+            document.getElementById('fab').style.display = 'none';
+            document.getElementById('backBar').style.display = selectMode ? 'block' : 'none';
+            try {
+                const catsResponse = await fetch(`${API_URL}/api/v1/catalog/categories`, { headers: { 'Authorization': `Bearer ${token}` } });
+                const categoriesList = await catsResponse.json();
+                const response = await fetch(`${API_URL}/api/v1/catalog/`, { headers: { 'Authorization': `Bearer ${token}` } });
+                let allCatalogItems = await response.json();
+                window.currentCatalogMedicines = allCatalogItems;
+                window.allCategories = categoriesList;
+                window.selectMode = selectMode;
+                window.currentCategory = null;
+                let html = `<div style="margin-bottom: 12px; padding: 8px; background: #e3f2fd; border-radius: 12px; text-align: center;">📚 Всего лекарств в справочнике: ${allCatalogItems.length}</div>
+                    <div class="filter-row"><input type="text" id="catalogSearch" class="search-input" placeholder="🔍 Поиск по названию или действующему веществу..."></div>
+                    <div id="categoryFilters" style="margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px;"></div>
+                    <div id="catalogList"></div>`;
+                document.getElementById('content').innerHTML = html;
+                let catHtml = '<span class="category-chip active" data-cat="all" onclick="filterCatalogByCategory(\'all\')">Все</span>';
+                categoriesList.forEach(cat => { catHtml += `<span class="category-chip" data-cat="${cat}" onclick="filterCatalogByCategory('${cat}')">${cat}</span>`; });
+                document.getElementById('categoryFilters').innerHTML = catHtml;
+                document.getElementById('catalogSearch').addEventListener('input', () => filterCatalog());
+                filterCatalog();
+            } catch (error) { showToast('Ошибка загрузки справочника', true); }
+        }
+
+        function filterCatalogByCategory(category) {
+            window.currentCategory = category === 'all' ? null : category;
+            document.querySelectorAll('.category-chip').forEach(chip => {
+                if (chip.dataset.cat === category || (category === 'all' && !chip.dataset.cat)) chip.classList.add('active');
+                else chip.classList.remove('active');
+            });
+            filterCatalog();
+        }
+
+        function filterCatalog() {
+            let medicines = [...window.currentCatalogMedicines];
+            const searchTerm = document.getElementById('catalogSearch')?.value.toLowerCase() || '';
+            const category = window.currentCategory;
+            if (searchTerm) medicines = medicines.filter(m => m.name.toLowerCase().includes(searchTerm) || (m.active_substance && m.active_substance.toLowerCase().includes(searchTerm)));
+            if (category) medicines = medicines.filter(m => m.category === category);
+            displayCatalog(medicines);
+        }
+
+        function displayCatalog(medicines) {
+            const container = document.getElementById('catalogList');
+            if (!container) return;
+            if (medicines.length === 0) { container.innerHTML = `<div style="text-align:center;padding:40px;">🔍 Ничего не найдено</div>`; return; }
+            let html = '';
+            for (const med of medicines) {
+                html += `<div class="catalog-card">
+                            <div class="medicine-name">${med.name}<span class="badge badge-info">${med.category || 'Без категории'}</span></div>
+                            <div class="medicine-details"><span>💊 Форма: ${med.unit || 'не указана'}</span>${med.active_substance ? `<span>🧪 Действующее вещество: ${med.active_substance}</span>` : ''}</div>
+                            ${med.description ? `<div class="medicine-details"><span>📝 ${med.description}</span></div>` : ''}
+                            ${window.selectMode && currentCabinet ? `<div class="action-buttons"><button class="btn btn-primary btn-sm" onclick='addToCabinetFromCatalog(${JSON.stringify(med)})'>➕ Добавить в аптечку</button></div>` : ''}
+                        </div>`;
+            }
+            container.innerHTML = html;
+        }
+
+        async function addToCabinetFromCatalog(item) {
+            if (!currentCabinet) { showToast('Сначала выберите аптечку', true); return; }
+            const response = await fetch(`${API_URL}/api/v1/medicines/`, { headers: { 'Authorization': `Bearer ${token}` } });
+            const existingMeds = await response.json();
+            const existing = existingMeds.find(m => m.name === item.name && m.cabinet_id === currentCabinet.id);
+            if (existing) { showToast(`⚠️ "${item.name}" уже есть в этой аптечке!`, true); return; }
+            const modal = document.createElement('div');
+            modal.style.cssText = `position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 2000; backdrop-filter: blur(4px);`;
+            modal.innerHTML = `<div style="background: white; border-radius: 24px; padding: 24px; width: 85%; max-width: 320px;">
+                <h3 style="margin-bottom: 16px; text-align: center;">➕ Добавить "${item.name}"</h3>
+                <div style="margin-bottom: 16px;"><label style="display: block; margin-bottom: 6px;">Количество</label><input type="number" id="addQuantity" value="1" min="0.5" step="0.5" style="width: 100%; padding: 12px; border: 2px solid #e5e7eb; border-radius: 12px;"></div>
+                <div style="margin-bottom: 20px;"><label style="display: block; margin-bottom: 6px;">Срок годности</label><input type="date" id="addExpiry" style="width: 100%; padding: 12px; border: 2px solid #e5e7eb; border-radius: 12px;"></div>
+                <div style="display: flex; gap: 12px;"><button id="confirmAddBtn" style="flex:1; padding: 12px; background: #2196F3; color: white; border: none; border-radius: 12px;">Добавить</button><button id="cancelAddBtn" style="flex:1; padding: 12px; background: #f0f0f0; border: none; border-radius: 12px;">Отмена</button></div>
+            </div>`;
+            document.body.appendChild(modal);
+            document.getElementById('cancelAddBtn').onclick = () => modal.remove();
+            document.getElementById('confirmAddBtn').onclick = async () => {
+                const quantity = parseFloat(document.getElementById('addQuantity').value) || 1;
+                const expiryDate = document.getElementById('addExpiry').value;
+                const data = { name: item.name, category: item.category, description: item.description, active_substance: item.active_substance, manufacturer: item.manufacturer, quantity: quantity, unit: item.unit || 'шт', cabinet_id: currentCabinet.id };
+                if (expiryDate) data.expiry_date = expiryDate;
+                const addResponse = await fetch(`${API_URL}/api/v1/medicines/`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(data) });
+                modal.remove();
+                if (addResponse.ok) { showToast(`✅ "${item.name}" добавлено в аптечку!`); showMedicinesForCabinet(); } else { showToast('Ошибка добавления', true); }
+            };
+        }
+
+        // ==================== НАПОМИНАНИЯ ====================
+        async function showRemindersMain() {
+            showLoading();
+            document.getElementById('fab').style.display = 'flex';
+            document.getElementById('fab').innerHTML = '+';
+            document.getElementById('fab').onclick = () => showAddReminderMain();
+            try {
+                const response = await fetch(`${API_URL}/api/v1/reminders/`, { headers: { 'Authorization': `Bearer ${token}` } });
+                const reminders = await response.json();
+                const medsRes = await fetch(`${API_URL}/api/v1/medicines/`, { headers: { 'Authorization': `Bearer ${token}` } });
+                const allMeds = await medsRes.json();
+                const cabinetsRes = await fetch(`${API_URL}/api/v1/cabinets/`, { headers: { 'Authorization': `Bearer ${token}` } });
+                const cabinets = await cabinetsRes.json();
+                let html = `<div id="remindersList"></div>`;
+                document.getElementById('content').innerHTML = html;
+                if (reminders.length === 0) { document.getElementById('remindersList').innerHTML = `<div style="text-align:center;padding:40px;"><div style="font-size:48px;">⏰</div><div>Нет напоминаний</div><div style="color:#999;">Нажмите + чтобы добавить</div></div>`; }
+                else {
+                    let remHtml = '';
+                    for (const rem of reminders) {
+                        const medicine = allMeds.find(m => m.id === rem.medicine_id);
+                        const cabinet = cabinets.find(c => c.id === medicine?.cabinet_id);
+                        const cabinetName = cabinet ? `${cabinet.icon} ${cabinet.name}` : 'Аптечка не указана';
+                        const taken = isTakenToday(rem.id);
+                        remHtml += `<div class="reminder-card ${taken ? 'taken-card' : ''}">
+                            <div class="medicine-name">💊 ${medicine?.name || 'Лекарство'} <span style="font-size: 11px; color: #666;">(📦 ${cabinetName})</span><button class="btn btn-danger btn-sm" onclick="deleteReminder(${rem.id})">🗑️</button></div>
+                            <div class="medicine-details"><span>Дозировка: ${rem.dosage}</span><span>Время: ${rem.times.join(', ')}</span></div>
+                            <div class="action-buttons">${taken ? `<button class="btn btn-warning btn-sm" onclick="unmarkTakenHandlerMain(${rem.id})">↩️ Отменить</button>` : `<button class="btn btn-outline btn-sm" onclick="markTakenHandlerMain(${rem.id})">✅ Отметить прием</button>`}</div>
+                        </div>`;
+                    }
+                    document.getElementById('remindersList').innerHTML = remHtml;
+                }
+            } catch (error) { showToast('Ошибка загрузки', true); }
+        }
+
+        function showAddReminderMain() {
+            fetch(`${API_URL}/api/v1/medicines/`, { headers: { 'Authorization': `Bearer ${token}` } }).then(res => res.json()).then(medicines => {
+                const userMedicines = medicines.filter(m => m.cabinet_id !== null);
+                if (userMedicines.length === 0) { showToast('Сначала добавьте лекарства в аптечку', true); showRemindersMain(); return; }
+                fetch(`${API_URL}/api/v1/cabinets/`, { headers: { 'Authorization': `Bearer ${token}` } }).then(res => res.json()).then(cabinets => {
+                    let options = '<option value="">Выберите лекарство</option>';
+                    userMedicines.forEach(med => { const cabinet = cabinets.find(c => c.id === med.cabinet_id); const cabinetName = cabinet ? `${cabinet.icon} ${cabinet.name}` : 'Аптечка не найдена'; options += `<option value="${med.id}">${med.name} (📦 ${cabinetName})</option>`; });
+                    document.getElementById('fab').style.display = 'none';
+                    document.getElementById('content').innerHTML = `<form id="reminderForm">
+                        <div class="form-group"><label>Лекарство *</label><select id="medicine_id" required>${options}</select></div>
+                        <div class="form-group"><label>Дозировка *</label><input type="text" id="dosage" placeholder="1 таблетка" required></div>
+                        <div class="form-group"><label>Время *</label><div id="timesContainer"><div class="time-input-group"><input type="time" class="time-input" value="08:00"><button type="button" onclick="removeTime(this)">❌</button></div></div><button type="button" class="btn btn-outline" onclick="addTimeInput()">+ Добавить время</button></div>
+                        <div class="form-group"><label>Дата начала *</label><input type="date" id="start_date" required></div>
+                        <button type="submit" class="btn btn-primary">Создать</button>
+                        <button type="button" class="btn btn-outline" onclick="showRemindersMain()">Отмена</button>
+                    </form>`;
+                    document.getElementById('reminderForm').addEventListener('submit', async (e) => {
+                        e.preventDefault();
+                        const medicine_id = document.getElementById('medicine_id').value;
+                        const dosage = document.getElementById('dosage').value;
+                        const start_date = document.getElementById('start_date').value;
+                        const times = Array.from(document.querySelectorAll('.time-input')).map(t => t.value);
+                        if (!medicine_id || !dosage || !start_date || times.length === 0) { showToast('Заполните поля', true); return; }
+                        const data = { medicine_id: parseInt(medicine_id), dosage, frequency: "daily", times, start_date, end_date: null };
+                        const response = await fetch(`${API_URL}/api/v1/reminders/`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(data) });
+                        if (response.ok) { showToast('Напоминание создано!'); showRemindersMain(); } else { showToast('Ошибка', true); }
+                    });
+                });
+            });
+        }
+
+        async function deleteReminder(id) {
+            if (confirm('Удалить напоминание?')) {
+                const response = await fetch(`${API_URL}/api/v1/reminders/${id}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
+                if (response.ok) { showToast('Удалено'); showRemindersMain(); } else { showToast('Ошибка', true); }
+            }
+        }
+
+        async function markTakenHandlerMain(reminderId) {
+            const response = await fetch(`${API_URL}/api/v1/reminders/intake`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({ reminder_id: reminderId, dosage_taken: "1 доза", status: "taken", scheduled_time: new Date().toISOString() }) });
+            if (response.ok) { markTakenToday(reminderId); showToast('Прием отмечен!'); showRemindersMain(); } else { showToast('Ошибка', true); }
+        }
+
+        async function unmarkTakenHandlerMain(reminderId) { unmarkTakenToday(reminderId); showToast('Отметка снята'); showRemindersMain(); }
+
+        function showReminderForMedicine(medicineId, medicineName) {
+            document.getElementById('fab').style.display = 'none';
+            document.getElementById('content').innerHTML = `<form id="quickReminderForm">
+                <h3>Напоминание для: ${medicineName}</h3>
+                <div class="form-group"><label>Дозировка *</label><input type="text" id="dosage" placeholder="1 таблетка" required></div>
+                <div class="form-group"><label>Время *</label><div id="timesContainer"><div class="time-input-group"><input type="time" class="time-input" value="08:00"><button type="button" onclick="removeTime(this)">❌</button></div></div><button type="button" class="btn btn-outline" onclick="addTimeInput()">+ Добавить время</button></div>
+                <div class="form-group"><label>Дата начала *</label><input type="date" id="start_date" required></div>
+                <button type="submit" class="btn btn-primary">Создать</button>
+                <button type="button" class="btn btn-outline" onclick="cancelReminder()">Отмена</button>
+            </form>`;
+            document.getElementById('quickReminderForm').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const dosage = document.getElementById('dosage').value;
+                const start_date = document.getElementById('start_date').value;
+                const times = Array.from(document.querySelectorAll('.time-input')).map(t => t.value);
+                if (!dosage || !start_date || times.length === 0) { showToast('Заполните поля', true); return; }
+                const data = { medicine_id: medicineId, dosage, frequency: "daily", times, start_date, end_date: null };
+                const response = await fetch(`${API_URL}/api/v1/reminders/`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify(data) });
+                if (response.ok) { showToast('Напоминание создано!'); showMedicinesForCabinet(); } else { showToast('Ошибка', true); }
+            });
+        }
+
+        function cancelReminder() { showMedicinesForCabinet(); }
+        function addTimeInput() { const container = document.getElementById('timesContainer'); const div = document.createElement('div'); div.className = 'time-input-group'; div.innerHTML = `<input type="time" class="time-input" value="12:00"><button type="button" onclick="removeTime(this)">❌</button>`; container.appendChild(div); }
+        function removeTime(btn) { btn.parentElement.remove(); }
+
+        // ==================== СТАТИСТИКА ====================
+        async function showStatsMain() {
+            showLoading();
+            document.getElementById('fab').style.display = 'none';
+            try {
+                const response = await fetch(`${API_URL}/api/v1/stats/dashboard`, { headers: { 'Authorization': `Bearer ${token}` } });
+                const stats = await response.json();
+                const medicinesRes = await fetch(`${API_URL}/api/v1/medicines/`, { headers: { 'Authorization': `Bearer ${token}` } });
+                const allMedicines = await medicinesRes.json();
+                const lowStockCount = allMedicines.filter(m => m.quantity <= 3 && m.quantity > 0).length;
+                const totalIntake = stats.weekly_intake ? stats.weekly_intake.reduce((s,d)=>s+d.count,0) : 0;
+                const totalReminders = stats.weekly_reminders ? stats.weekly_reminders.reduce((s,d)=>s+d.count,0) : 0;
+                let weeklyChartHtml = '';
+                if (stats.weekly_intake && stats.weekly_intake.length > 0) { weeklyChartHtml = `<canvas id="weeklyChart" style="margin: 16px 0;"></canvas>`; }
+                let html = `<div style="display: flex; gap: 8px; margin-bottom: 20px;"><button class="btn btn-primary btn-sm" onclick="showStatsMain()" style="flex:1;">📊 Статистика</button><button class="btn btn-outline btn-sm" onclick="showHistorySection()" style="flex:1;">📋 История приема</button></div>
+                    <div class="stats-grid"><div class="stat-card" style="cursor: pointer;" onclick="showExpiringMedicines()"><div class="stat-number" style="color:#f59e0b;">${stats.expiring_all || 0}</div><div class="stat-label">⚠️ Истекают скоро</div></div>
+                    <div class="stat-card" style="cursor: pointer;" onclick="showExpiredMedicines()"><div class="stat-number" style="color:#ef4444;">${stats.expired_all || 0}</div><div class="stat-label">❌ Просрочено</div></div>
+                    <div class="stat-card" style="cursor: pointer;" onclick="showLowStockMedicines()"><div class="stat-number" style="color:#f59e0b;">${lowStockCount}</div><div class="stat-label">⚠️ Низкий запас (≤3)</div></div></div>
+                    <div style="background: white; border-radius: 20px; padding: 16px; margin-bottom: 16px;"><div style="font-weight: bold; margin-bottom: 12px;">💊 Приемы лекарств</div>
+                    <div class="stats-grid"><div class="stat-card" style="cursor: pointer;" onclick="showAllIntakes()"><div class="stat-number" style="color:#2196F3;">${totalIntake}</div><div class="stat-label">📋 Всего приемов</div></div>
+                    <div class="stat-card" style="cursor: pointer;" onclick="showReminderIntakes()"><div class="stat-number" style="color:#10b981;">${totalReminders}</div><div class="stat-label">⏰ По напоминаниям</div></div>
+                    <div class="stat-card" style="cursor: pointer;" onclick="showManualIntakes()"><div class="stat-number" style="color:#2196F3;">${totalIntake - totalReminders}</div><div class="stat-label">✋ Ручных приемов</div></div></div>${weeklyChartHtml}</div>
+                    <div style="display: flex; gap: 12px; margin-top: 16px;"><button class="btn btn-primary" onclick="exportToPDF()">📄 PDF</button><button class="btn btn-outline" onclick="exportToCSV()">📊 CSV</button></div>`;
+                document.getElementById('content').innerHTML = html;
+                if (stats.weekly_intake && stats.weekly_intake.length > 0) {
+                    const ctx = document.getElementById('weeklyChart').getContext('2d');
+                    if (statsChart) statsChart.destroy();
+                    const dates = stats.weekly_intake.map(d => { const dObj = new Date(d.date); return `${dObj.getDate()}.${dObj.getMonth()+1}`; });
+                    const allData = stats.weekly_intake.map(d => d.count);
+                    const remindersData = stats.weekly_reminders ? dates.map((date, idx) => { const found = stats.weekly_reminders.find(r => { const rDate = new Date(r.date); return `${rDate.getDate()}.${rDate.getMonth()+1}` === date; }); return found ? found.count : 0; }) : new Array(dates.length).fill(0);
+                    statsChart = new Chart(ctx, { type: 'bar', data: { labels: dates, datasets: [{ label: 'Все приемы', data: allData, backgroundColor: '#2196F3', borderRadius: 8 }, { label: 'По напоминаниям', data: remindersData, backgroundColor: '#10b981', borderRadius: 8 }] }, options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { position: 'top' } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } } });
+                }
+            } catch (error) { document.getElementById('content').innerHTML = `<div style="text-align:center;padding:40px;">📊 Нет данных</div>`; }
+        }
+
+        // ==================== ПРОСМОТР СПИСКОВ ====================
+        async function showExpiringMedicines() {
+            showLoading();
+            document.getElementById('fab').style.display = 'none';
+            try {
+                const response = await fetch(`${API_URL}/api/v1/medicines/`, { headers: { 'Authorization': `Bearer ${token}` } });
+                let medicines = await response.json();
+                const today = new Date();
+                const thirtyDaysLater = new Date(); thirtyDaysLater.setDate(today.getDate() + 30);
+                const expiring = medicines.filter(m => { if (!m.expiry_date) return false; const expiry = new Date(m.expiry_date); return expiry >= today && expiry <= thirtyDaysLater; });
+                const cabinetsRes = await fetch(`${API_URL}/api/v1/cabinets/`, { headers: { 'Authorization': `Bearer ${token}` } });
+                const cabinets = await cabinetsRes.json();
+                if (expiring.length === 0) { document.getElementById('content').innerHTML = `<div class="back-bar" style="display: block; margin-bottom: 16px;"><button onclick="showStatsMain()">← Назад к статистике</button></div><div style="text-align:center;padding:40px;"><div style="font-size:48px;">✅</div><div>Нет лекарств, истекающих в ближайшие 30 дней</div></div>`; return; }
+                let html = `<div class="back-bar" style="display: block; margin-bottom: 16px;"><button onclick="showStatsMain()">← Назад к статистике</button></div><h3 style="margin-bottom: 16px;">⚠️ Лекарства, истекающие в ближайшие 30 дней (${expiring.length})</h3>`;
+                for (const med of expiring) {
+                    const cabinet = cabinets.find(c => c.id === med.cabinet_id);
+                    const daysLeft = Math.ceil((new Date(med.expiry_date) - today) / (1000*60*60*24));
+                    html += `<div class="medicine-card expiry-warning" style="border-left: 4px solid #f59e0b;"><div class="medicine-name">💊 ${med.name}<span class="badge badge-warning">Осталось ${daysLeft} дн.</span></div>
+                        <div class="medicine-details"><span>📦 ${med.quantity} ${med.unit}</span><span>📅 Годен до: ${med.expiry_date}</span>${cabinet ? `<span>📦 Аптечка: ${cabinet.icon} ${cabinet.name}</span>` : ''}</div>
+                        ${med.active_substance ? `<div class="medicine-details"><span>🧪 ${med.active_substance}</span></div>` : ''}<div class="action-buttons"><button class="btn btn-outline btn-sm" onclick="goToCabinetAndMedicine(${med.cabinet_id}, ${med.id})">📦 Перейти в аптечку</button></div></div>`;
+                }
+                document.getElementById('content').innerHTML = html;
+            } catch (error) { showToast('Ошибка загрузки', true); showStatsMain(); }
+        }
+
+        async function showExpiredMedicines() {
+            showLoading();
+            document.getElementById('fab').style.display = 'none';
+            try {
+                const response = await fetch(`${API_URL}/api/v1/medicines/`, { headers: { 'Authorization': `Bearer ${token}` } });
+                let medicines = await response.json();
+                const today = new Date();
+                const expired = medicines.filter(m => { if (!m.expiry_date) return false; const expiry = new Date(m.expiry_date); return expiry < today; });
+                const cabinetsRes = await fetch(`${API_URL}/api/v1/cabinets/`, { headers: { 'Authorization': `Bearer ${token}` } });
+                const cabinets = await cabinetsRes.json();
+                if (expired.length === 0) { document.getElementById('content').innerHTML = `<div class="back-bar" style="display: block; margin-bottom: 16px;"><button onclick="showStatsMain()">← Назад к статистике</button></div><div style="text-align:center;padding:40px;"><div style="font-size:48px;">✅</div><div>Нет просроченных лекарств</div></div>`; return; }
+                let html = `<div class="back-bar" style="display: block; margin-bottom: 16px;"><button onclick="showStatsMain()">← Назад к статистике</button></div><h3 style="margin-bottom: 16px;">❌ Просроченные лекарства (${expired.length})</h3>`;
+                for (const med of expired) {
+                    const cabinet = cabinets.find(c => c.id === med.cabinet_id);
+                    const daysOverdue = Math.floor((today - new Date(med.expiry_date)) / (1000*60*60*24));
+                    html += `<div class="medicine-card expired-card" style="background: #fee2e2; border-left: 4px solid #ef4444;"><div class="medicine-name">💊 ${med.name}<span class="badge badge-danger">Просрочено на ${daysOverdue} дн.</span></div>
+                        <div class="medicine-details"><span>📦 ${med.quantity} ${med.unit}</span><span>📅 Просрочено: ${med.expiry_date}</span>${cabinet ? `<span>📦 Аптечка: ${cabinet.icon} ${cabinet.name}</span>` : ''}</div>
+                        ${med.active_substance ? `<div class="medicine-details"><span>🧪 ${med.active_substance}</span></div>` : ''}<div class="action-buttons"><button class="btn btn-danger btn-sm" onclick="deleteMedicine(${med.id})">🗑️ Удалить</button><button class="btn btn-outline btn-sm" onclick="goToCabinetAndMedicine(${med.cabinet_id}, ${med.id})">📦 Перейти в аптечку</button></div></div>`;
+                }
+                document.getElementById('content').innerHTML = html;
+            } catch (error) { showToast('Ошибка загрузки', true); showStatsMain(); }
+        }
+
+        async function showLowStockMedicines() {
+            showLoading();
+            document.getElementById('fab').style.display = 'none';
+            try {
+                const response = await fetch(`${API_URL}/api/v1/medicines/`, { headers: { 'Authorization': `Bearer ${token}` } });
+                let medicines = await response.json();
+                const lowStock = medicines.filter(m => m.quantity <= 3 && m.quantity > 0);
+                const cabinetsRes = await fetch(`${API_URL}/api/v1/cabinets/`, { headers: { 'Authorization': `Bearer ${token}` } });
+                const cabinets = await cabinetsRes.json();
+                if (lowStock.length === 0) { document.getElementById('content').innerHTML = `<div class="back-bar" style="display: block; margin-bottom: 16px;"><button onclick="showStatsMain()">← Назад к статистике</button></div><div style="text-align:center;padding:40px;"><div style="font-size:48px;">✅</div><div>Нет лекарств с низким запасом</div></div>`; return; }
+                let html = `<div class="back-bar" style="display: block; margin-bottom: 16px;"><button onclick="showStatsMain()">← Назад к статистике</button></div><h3 style="margin-bottom: 16px;">⚠️ Лекарства с низким запасом (≤3) (${lowStock.length})</h3>`;
+                for (const med of lowStock) {
+                    const cabinet = cabinets.find(c => c.id === med.cabinet_id);
+                    html += `<div class="medicine-card low-stock" style="background: #fff3e0; border-left: 4px solid #f59e0b;"><div class="medicine-name">💊 ${med.name}<span class="badge badge-warning">Осталось ${med.quantity} ${med.unit}</span></div>
+                        <div class="medicine-details"><span>📦 ${med.quantity} ${med.unit}</span>${med.expiry_date ? `<span>📅 Годен до: ${med.expiry_date}</span>` : ''}${cabinet ? `<span>📦 Аптечка: ${cabinet.icon} ${cabinet.name}</span>` : ''}</div>
+                        ${med.active_substance ? `<div class="medicine-details"><span>🧪 ${med.active_substance}</span></div>` : ''}<div class="action-buttons"><button class="btn btn-outline btn-sm" onclick="goToCabinetAndMedicine(${med.cabinet_id}, ${med.id})">📦 Перейти в аптечку</button></div></div>`;
+                }
+                document.getElementById('content').innerHTML = html;
+            } catch (error) { showToast('Ошибка загрузки', true); showStatsMain(); }
+        }
+
+        async function goToCabinetAndMedicine(cabinetId, medicineId) {
+            const response = await fetch(`${API_URL}/api/v1/cabinets/${cabinetId}`, { headers: { 'Authorization': `Bearer ${token}` } });
+            const cabinet = await response.json();
+            currentCabinet = { id: cabinet.id, name: cabinet.name, icon: cabinet.icon };
+            showMedicinesForCabinet();
+            setTimeout(() => {
+                const medElement = document.querySelector(`.medicine-card:has(button[onclick*="editMedicine(${medicineId})"])`);
+                if (medElement) { medElement.style.transition = '0.3s'; medElement.style.boxShadow = '0 0 0 3px #2196F3'; medElement.style.transform = 'scale(1.01)'; setTimeout(() => { medElement.style.boxShadow = ''; medElement.style.transform = ''; }, 2000); medElement.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+            }, 500);
+        }
+
+        async function showAllIntakes() {
+            showLoading();
+            document.getElementById('fab').style.display = 'none';
+            try {
+                const response = await fetch(`${API_URL}/api/v1/reminders/intake/history`, { headers: { 'Authorization': `Bearer ${token}` } });
+                let history = await response.json();
+                const monthAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+                history = history.filter(h => new Date(h.taken_at) >= monthAgo);
+                const medsRes = await fetch(`${API_URL}/api/v1/medicines/`, { headers: { 'Authorization': `Bearer ${token}` } });
+                const medicines = await medsRes.json();
+                if (history.length === 0) { document.getElementById('content').innerHTML = `<div class="back-bar" style="display: block; margin-bottom: 16px;"><button onclick="showStatsMain()">← Назад к статистике</button></div><div style="text-align:center;padding:40px;"><div style="font-size:48px;">💊</div><div>Нет записей о приеме за последние 30 дней</div></div>`; return; }
+                let html = `<div class="back-bar" style="display: block; margin-bottom: 16px;"><button onclick="showStatsMain()">← Назад к статистике</button></div><h3 style="margin-bottom: 16px;">💊 Все приемы за последние 30 дней (${history.length})</h3>`;
+                for (const h of history) {
+                    const medicine = medicines.find(m => m.id === h.medicine_id);
+                    const date = new Date(h.taken_at).toLocaleDateString('ru-RU');
+                    const time = new Date(h.taken_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+                    const isTaken = h.status === 'taken';
+                    html += `<div class="history-item" style="margin-bottom: 12px; padding: 12px; background: ${isTaken ? '#f0fdf4' : '#fef2f2'}; border-radius: 12px; border-left: 3px solid ${isTaken ? '#10b981' : '#ef4444'};"><div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;"><div><strong>${medicine?.name || 'Лекарство'}</strong> <span style="color:#666; font-size:12px;">${date} в ${time}</span></div><span style="background: ${isTaken ? '#d1fae5' : '#fee2e2'}; padding: 4px 8px; border-radius: 20px; font-size: 11px;">${isTaken ? '✅ Принято' : '❌ Пропущено'}</span></div><div style="font-size:13px; color:#666; margin-top: 4px;">Дозировка: ${h.dosage}${medicine?.category ? ` | Категория: ${medicine.category}` : ''}</div></div>`;
+                }
+                document.getElementById('content').innerHTML = html;
+            } catch (error) { showToast('Ошибка загрузки', true); showStatsMain(); }
+        }
+
+        async function showReminderIntakes() {
+            showLoading();
+            document.getElementById('fab').style.display = 'none';
+            try {
+                const response = await fetch(`${API_URL}/api/v1/reminders/intake/history`, { headers: { 'Authorization': `Bearer ${token}` } });
+                let history = await response.json();
+                history = history.filter(h => h.status === 'taken');
+                const medsRes = await fetch(`${API_URL}/api/v1/medicines/`, { headers: { 'Authorization': `Bearer ${token}` } });
+                const medicines = await medsRes.json();
+                if (history.length === 0) { document.getElementById('content').innerHTML = `<div class="back-bar" style="display: block; margin-bottom: 16px;"><button onclick="showStatsMain()">← Назад к статистике</button></div><div style="text-align:center;padding:40px;"><div style="font-size:48px;">⏰</div><div>Нет приемов по напоминаниям</div></div>`; return; }
+                let html = `<div class="back-bar" style="display: block; margin-bottom: 16px;"><button onclick="showStatsMain()">← Назад к статистике</button></div><h3 style="margin-bottom: 16px;">⏰ Приемы по напоминаниям (${history.length})</h3>`;
+                for (const h of history) {
+                    const medicine = medicines.find(m => m.id === h.medicine_id);
+                    const date = new Date(h.taken_at).toLocaleDateString('ru-RU');
+                    const time = new Date(h.taken_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+                    html += `<div class="history-item" style="margin-bottom: 12px; padding: 12px; background: #f0fdf4; border-radius: 12px; border-left: 3px solid #10b981;"><div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;"><div><strong>${medicine?.name || 'Лекарство'}</strong> <span style="color:#666; font-size:12px;">${date} в ${time}</span></div><span style="background: #d1fae5; padding: 4px 8px; border-radius: 20px; font-size: 11px;">✅ По напоминанию</span></div><div style="font-size:13px; color:#666; margin-top: 4px;">Дозировка: ${h.dosage}${medicine?.category ? ` | Категория: ${medicine.category}` : ''}</div></div>`;
+                }
+                document.getElementById('content').innerHTML = html;
+            } catch (error) { showToast('Ошибка загрузки', true); showStatsMain(); }
+        }
+
+        async function showManualIntakes() {
+            showLoading();
+            document.getElementById('fab').style.display = 'none';
+            try {
+                const response = await fetch(`${API_URL}/api/v1/reminders/intake/history`, { headers: { 'Authorization': `Bearer ${token}` } });
+                let history = await response.json();
+                const remindersRes = await fetch(`${API_URL}/api/v1/reminders/`, { headers: { 'Authorization': `Bearer ${token}` } });
+                const reminders = await remindersRes.json();
+                const reminderIds = new Set(reminders.map(r => r.id));
+                const manualIntakes = history.filter(h => !reminderIds.has(h.reminder_id));
+                const medsRes = await fetch(`${API_URL}/api/v1/medicines/`, { headers: { 'Authorization': `Bearer ${token}` } });
+                const medicines = await medsRes.json();
+                if (manualIntakes.length === 0) { document.getElementById('content').innerHTML = `<div class="back-bar" style="display: block; margin-bottom: 16px;"><button onclick="showStatsMain()">← Назад к статистике</button></div><div style="text-align:center;padding:40px;"><div style="font-size:48px;">✋</div><div>Нет ручных приемов</div></div>`; return; }
+                let html = `<div class="back-bar" style="display: block; margin-bottom: 16px;"><button onclick="showStatsMain()">← Назад к статистике</button></div><h3 style="margin-bottom: 16px;">✋ Ручные приемы (${manualIntakes.length})</h3><div style="margin-bottom: 12px; padding: 8px; background: #e3f2fd; border-radius: 12px; font-size: 12px;">💡 Ручные приемы - это приемы, отмеченные кнопкой "Принял(а)" в списке лекарств</div>`;
+                for (const intake of manualIntakes) {
+                    const medicine = medicines.find(m => m.id === intake.medicine_id);
+                    const date = new Date(intake.taken_at).toLocaleDateString('ru-RU');
+                    const time = new Date(intake.taken_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+                    let cabinetInfo = '';
+                    if (medicine && medicine.cabinet_id) { try { const cabinetRes = await fetch(`${API_URL}/api/v1/cabinets/${medicine.cabinet_id}`, { headers: { 'Authorization': `Bearer ${token}` } }); const cabinet = await cabinetRes.json(); cabinetInfo = `<span>📦 Аптечка: ${cabinet.icon} ${cabinet.name}</span>`; } catch(e) {} }
+                    html += `<div class="history-item" style="margin-bottom: 12px; padding: 12px; background: #eff6ff; border-radius: 12px; border-left: 3px solid #2196F3;"><div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;"><div><strong>${medicine?.name || 'Лекарство'}</strong> <span style="color:#666; font-size:12px;">${date} в ${time}</span></div><span style="background: #dbeafe; padding: 4px 8px; border-radius: 20px; font-size: 11px;">✋ Ручной прием</span></div><div style="font-size:13px; color:#666; margin-top: 4px;">Дозировка: ${intake.dosage_taken || '1 доза'}${cabinetInfo ? `<div style="font-size:12px; color:#888; margin-top: 4px;">${cabinetInfo}</div>` : ''}${medicine?.category ? `<div style="font-size:12px; color:#888;">📂 ${medicine.category}</div>` : ''}</div></div>`;
+                }
+                document.getElementById('content').innerHTML = html;
+            } catch (error) { showToast('Ошибка загрузки ручных приемов', true); showStatsMain(); }
+        }
+
+        // ==================== ИСТОРИЯ ПРИЕМА ====================
+        function showHistorySection() {
+            const today = new Date().toISOString().split('T')[0];
+            const monthAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+            document.getElementById('content').innerHTML = `<div style="display: flex; gap: 8px; margin-bottom: 20px;"><button class="btn btn-outline btn-sm" onclick="showStatsMain()" style="flex:1;">📊 Статистика</button><button class="btn btn-primary btn-sm" onclick="showHistorySection()" style="flex:1;">📋 История приема</button></div>
+                <div style="background: white; border-radius: 20px; padding: 16px; margin-bottom: 16px;"><div style="font-weight: bold; margin-bottom: 16px;">📅 Выберите период</div>
+                <div class="date-range" style="display: flex; gap: 12px; flex-wrap: wrap;"><div style="flex: 1;"><label style="display: block; font-size: 12px; margin-bottom: 4px;">Дата начала</label><input type="date" id="startDate" value="${monthAgo}" style="width: 100%; padding: 10px; border: 2px solid #e5e7eb; border-radius: 12px;"></div>
+                <div style="flex: 1;"><label style="display: block; font-size: 12px; margin-bottom: 4px;">Дата окончания</label><input type="date" id="endDate" value="${today}" style="width: 100%; padding: 10px; border: 2px solid #e5e7eb; border-radius: 12px;"></div></div>
+                <div style="display: flex; gap: 12px; margin-top: 16px;"><button class="btn btn-primary btn-sm" onclick="loadHistory()" style="flex:1;">📋 Показать</button><button class="btn btn-outline btn-sm" onclick="exportHistoryToCSV()" style="flex:1;">📊 CSV</button><button class="btn btn-outline btn-sm" onclick="exportHistoryToPDF()" style="flex:1;">📄 PDF</button></div></div>
+                <div id="historyList" style="background: white; border-radius: 20px; padding: 16px; min-height: 200px;"><div style="text-align:center;padding:20px;color:#999;">Выберите период и нажмите "Показать"</div></div>`;
+        }
+
+        async function loadHistory() {
+            const startDate = document.getElementById('startDate').value;
+            const endDate = document.getElementById('endDate').value;
+            if (!startDate || !endDate) { showToast('Выберите даты', true); return; }
+            document.getElementById('historyList').innerHTML = '<div style="text-align:center;padding:20px;">Загрузка...</div>';
+            try {
+                const response = await fetch(`${API_URL}/api/v1/reminders/intake/history`, { headers: { 'Authorization': `Bearer ${token}` } });
+                let history = await response.json();
+                const start = new Date(startDate); const end = new Date(endDate); end.setHours(23, 59, 59);
+                history = history.filter(h => { const date = new Date(h.taken_at); return date >= start && date <= end; });
+                const medsRes = await fetch(`${API_URL}/api/v1/medicines/`, { headers: { 'Authorization': `Bearer ${token}` } });
+                const medicines = await medsRes.json();
+                if (history.length === 0) { document.getElementById('historyList').innerHTML = `<div style="text-align:center;padding:40px;">📋 Нет записей о приеме за выбранный период</div>`; window.currentHistory = []; return; }
+                let html = `<div style="font-weight: bold; margin-bottom: 12px;">📋 Записи о приеме (${history.length})</div>`;
+                window.currentHistory = [];
+                for (const h of history) {
+                    const medicine = medicines.find(m => m.id === h.medicine_id);
+                    const date = new Date(h.taken_at).toLocaleDateString('ru-RU');
+                    const time = new Date(h.taken_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+                    window.currentHistory.push({ date: date, time: time, medicine: medicine?.name || 'Лекарство', category: medicine?.category || '', dosage: h.dosage, status: h.status === 'taken' ? 'Принято' : 'Пропущено' });
+                    html += `<div class="history-item" style="margin-bottom: 12px; padding: 12px; background: #f8f9fa; border-radius: 12px; border-left: 3px solid #2196F3;"><div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;"><div><strong>${medicine?.name || 'Лекарство'}</strong> <span style="color:#666; font-size:12px;">${date} в ${time}</span></div><span style="background: ${h.status === 'taken' ? '#d1fae5' : '#fee2e2'}; padding: 4px 8px; border-radius: 20px; font-size: 11px;">${h.status === 'taken' ? '✅ Принято' : '❌ Пропущено'}</span></div><div style="font-size:13px; color:#666; margin-top: 4px;">Дозировка: ${h.dosage}${medicine?.category ? ` | Категория: ${medicine.category}` : ''}</div></div>`;
+                }
+                document.getElementById('historyList').innerHTML = html;
+            } catch (error) { document.getElementById('historyList').innerHTML = `<div style="text-align:center;padding:40px;">❌ Ошибка загрузки истории</div>`; showToast('Ошибка загрузки истории', true); }
+        }
+
+        function exportHistoryToCSV() {
+            if (!window.currentHistory || window.currentHistory.length === 0) { showToast('Нет данных для экспорта', true); return; }
+            let csv = "Дата,Время,Лекарство,Категория,Дозировка,Статус\n";
+            window.currentHistory.forEach(h => { csv += `"${h.date}","${h.time}","${h.medicine}","${h.category}","${h.dosage}","${h.status}"\n`; });
+            const blob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = `aptechka_history_${new Date().toISOString().split('T')[0]}.csv`; a.click();
+            URL.revokeObjectURL(url);
+            showToast('Экспорт CSV выполнен!');
+        }
+
+        function exportHistoryToPDF() {
+            if (!window.currentHistory || window.currentHistory.length === 0) { showToast('Нет данных для экспорта', true); return; }
+            const startDate = document.getElementById('startDate').value;
+            const endDate = document.getElementById('endDate').value;
+            let html = `<html><head><title>ApTechka - История приема лекарств</title><style>body { font-family: Arial, sans-serif; padding: 20px; } h1 { color: #2196F3; text-align: center; } .period { text-align: center; color: #666; margin-bottom: 20px; } table { width: 100%; border-collapse: collapse; margin-top: 20px; } th, td { border: 1px solid #ddd; padding: 8px; text-align: left; } th { background: #2196F3; color: white; } .footer { margin-top: 20px; text-align: center; color: #999; font-size: 12px; } .taken { color: #10b981; font-weight: bold; } .missed { color: #ef4444; font-weight: bold; }</style></head>
+            <body><h1>ApTechka - История приема лекарств</h1><div class="period">Период: ${startDate} — ${endDate}</div><div>Всего записей: ${window.currentHistory.length}</div>
+            <table><thead><tr><th>Дата</th><th>Время</th><th>Лекарство</th><th>Категория</th><th>Дозировка</th><th>Статус</th></tr></thead>
+            <tbody>${window.currentHistory.map(h => `<tr><td>${h.date}</td><td>${h.time}</td><td>${h.medicine}</td><td>${h.category || '-'}</td><td>${h.dosage}</td><td class="${h.status === 'Принято' ? 'taken' : 'missed'}">${h.status}</td></tr>`).join('')}</tbody>
+            </table><div class="footer">Сгенерировано: ${new Date().toLocaleString()}</div></body></html>`;
+            const win = window.open(); win.document.write(html); win.document.close(); win.print();
+        }
+
+        function exportToPDF() { window.print(); }
+
+        async function exportToCSV() {
+            const res = await fetch(`${API_URL}/api/v1/medicines/`, { headers: { 'Authorization': `Bearer ${token}` } });
+            const medicines = await res.json();
+            let csv = "\uFEFFНазвание,Количество,Единица,Срок годности,Категория,Действующее вещество\n";
+            medicines.forEach(m => { csv += `"${m.name}",${m.quantity},"${m.unit}","${m.expiry_date || ''}","${m.category || ''}","${m.active_substance || ''}"\n`; });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = `aptechka_medicines_${new Date().toISOString().split('T')[0]}.csv`; a.click();
+            URL.revokeObjectURL(url);
+            showToast('Экспорт выполнен!');
+        }
+
+        // ==================== УВЕДОМЛЕНИЯ ====================
+        async function checkNotifications() {
+            if (!token) return;
+            try {
+                const medicinesRes = await fetch(`${API_URL}/api/v1/medicines/`, { headers: { 'Authorization': `Bearer ${token}` } });
+                const medicines = await medicinesRes.json();
+                const lowStockMeds = medicines.filter(m => m.quantity <= 3 && m.quantity > 0);
+                for (const med of lowStockMeds) { showToast(`⚠️ Внимание! "${med.name}" заканчивается. Осталось ${med.quantity} ${med.unit}`, true); }
+                const today = new Date().toISOString().split('T')[0];
+                const expiredMeds = medicines.filter(m => m.expiry_date && m.expiry_date < today);
+                for (const med of expiredMeds) { showToast(`❌ "${med.name}" просрочено! Пора выбросить.`, true); }
+                const remindersRes = await fetch(`${API_URL}/api/v1/reminders/`, { headers: { 'Authorization': `Bearer ${token}` } });
+                const reminders = await remindersRes.json();
+                const now = new Date();
+                const currentTime = `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`;
+                for (const rem of reminders) {
+                    const times = rem.times;
+                    if (times && times.includes(currentTime)) {
+                        const medicine = medicines.find(m => m.id === rem.medicine_id);
+                        if (medicine) { showToast(`⏰ Время принять "${medicine.name}" - ${rem.dosage}`); try { const audio = new Audio('https://www.soundjay.com/misc/sounds/bell-ringing-05.mp3'); audio.play().catch(e => console.log('Звук не воспроизведен')); } catch(e) {} }
+                    }
+                }
+            } catch (error) { console.log('Ошибка проверки уведомлений'); }
+        }
+
+        // ==================== ЗАПУСК ====================
+        document.getElementById('themeToggle').addEventListener('click', toggleTheme);
+        document.querySelectorAll('.main-tab').forEach(tab => { tab.addEventListener('click', () => { switchMainTab(tab.dataset.tab); }); });
+
+        if (loadToken()) {
+            document.getElementById('logoutBtn').style.display = 'block';
+            document.getElementById('themeToggle').style.display = 'block';
+            document.getElementById('mainTabs').style.display = 'flex';
+            document.getElementById('fab').style.display = 'flex';
+            applyTheme();
+            showCabinets();
+            setTimeout(() => { if (token) checkNotifications(); }, 5000);
+            setInterval(() => { if (token) checkNotifications(); }, 300000);
+        } else { showLogin(); }
+
+        // ==================== ВОССТАНОВЛЕНИЕ ПАРОЛЯ ====================
+function showForgotPassword() {
+    document.getElementById('content').innerHTML = `
+        <div style="text-align:center;padding:20px;">
+            <h2 style="margin-bottom:20px;">🔑 Восстановление пароля</h2>
+            <p style="color:#666; margin-bottom:20px;">Введите ваш номер телефона. Мы отправим код для сброса пароля.</p>
+            <form id="forgotPasswordForm">
+                <div class="form-group">
+                    <label>Номер телефона</label>
+                    <input type="tel" id="resetPhone" placeholder="+375336227468" required>
+                </div>
+                <button type="submit" class="btn btn-primary" id="resetSubmitBtn">Отправить код</button>
+                <button type="button" class="btn btn-outline" onclick="showLogin()">Назад</button>
+            </form>
+            <div id="resetMessage" style="margin-top:16px;"></div>
+        </div>
+    `;
+
+    document.getElementById('forgotPasswordForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const phone = document.getElementById('resetPhone').value;
+
+        if (!phone) {
+            showToast('Введите номер телефона', true);
+            return;
+        }
+
+        const btn = document.getElementById('resetSubmitBtn');
+        btn.disabled = true;
+        btn.textContent = 'Проверка...';
+
+        try {
+            // 1. Сначала проверяем, существует ли пользователь
+            const checkResponse = await fetch(`${API_URL}/api/v1/auth/check-user`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ phone: phone })
+            });
+
+            const checkData = await checkResponse.json();
+
+            if (!checkResponse.ok || !checkData.exists) {
+                showToast('Пользователь с таким номером не найден', true);
+                btn.disabled = false;
+                btn.textContent = 'Отправить код';
+                return;
+            }
+
+            // 2. Отправляем запрос на генерацию кода
+            btn.textContent = 'Отправка кода...';
+
+            const sendResponse = await fetch(`${API_URL}/api/v1/auth/send-reset-code`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ phone: phone })
+            });
+
+            const sendData = await sendResponse.json();
+
+            if (sendResponse.ok) {
+                showToast('✅ Код отправлен! Проверьте консоль сервера');
+                // Показываем форму для ввода кода
+                showResetPasswordForm(phone);
+            } else {
+                showToast(sendData.detail || 'Ошибка отправки кода', true);
+                btn.disabled = false;
+                btn.textContent = 'Отправить код';
+            }
+        } catch (error) {
+            console.error(error);
+            showToast('Ошибка подключения к серверу', true);
+            btn.disabled = false;
+            btn.textContent = 'Отправить код';
+        }
+    });
+}
+
+function showResetPasswordForm(phone) {
+    document.getElementById('content').innerHTML = `
+        <div style="text-align:center;padding:20px;">
+            <h2 style="margin-bottom:20px;">🔑 Сброс пароля</h2>
+            <p style="color:#666; margin-bottom:20px;">Введите код из SMS и новый пароль</p>
+            <form id="resetPasswordForm">
+                <div class="form-group">
+                    <label>Код подтверждения</label>
+                    <input type="text" id="resetCode" placeholder="Введите код" required>
+                </div>
+                <div class="form-group">
+                    <label>Новый пароль</label>
+                    <input type="password" id="newPassword" placeholder="Минимум 6 символов" required>
+                </div>
+                <div class="form-group">
+                    <label>Подтвердите пароль</label>
+                    <input type="password" id="confirmPassword" placeholder="Повторите пароль" required>
+                </div>
+                <button type="submit" class="btn btn-primary" id="resetPasswordBtn">Сбросить пароль</button>
+                <button type="button" class="btn btn-outline" onclick="showLogin()">Отмена</button>
+            </form>
+            <div id="resetMessage" style="margin-top:16px;"></div>
+        </div>
+    `;
+
+    document.getElementById('resetPasswordForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const code = document.getElementById('resetCode').value;
+        const password = document.getElementById('newPassword').value;
+        const confirm = document.getElementById('confirmPassword').value;
+
+        if (!code || !password || !confirm) {
+            showToast('Заполните все поля', true);
+            return;
+        }
+
+        if (password.length < 6) {
+            showToast('Пароль должен быть минимум 6 символов', true);
+            return;
+        }
+
+        if (password !== confirm) {
+            showToast('Пароли не совпадают', true);
+            return;
+        }
+
+        const btn = document.getElementById('resetPasswordBtn');
+        btn.disabled = true;
+        btn.textContent = 'Сброс...';
+
+        try {
+            const response = await fetch(`${API_URL}/api/v1/auth/reset-password`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    phone: phone,
+                    code: code,
+                    new_password: password
+                })
+            });
+
+            const data = await response.json();
+
+            if (response.ok) {
+                showToast('✅ Пароль успешно изменён!');
+                btn.disabled = false;
+                btn.textContent = 'Сбросить пароль';
+                setTimeout(() => showLogin(), 2000);
+            } else {
+                showToast(data.detail || 'Ошибка сброса пароля', true);
+                btn.disabled = false;
+                btn.textContent = 'Сбросить пароль';
+            }
+        } catch (error) {
+            console.error(error);
+            showToast('Ошибка подключения', true);
+            btn.disabled = false;
+            btn.textContent = 'Сбросить пароль';
+        }
+    });
+}
+
+    </script>
+<script>
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js')
+            .then(() => console.log('Service Worker зарегистрирован'))
+            .catch(() => console.log('Ошибка регистрации Service Worker'));
+    }
+</script>
+
+</body>
+</html>
